@@ -17,7 +17,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-14]
+        os: [ubuntu-latest, macos-15-intel]
         environment: ['3.10', '3.11', '3.12', '3.13']
         extra: [null]
         array-expr: ['false']
@@ -41,9 +41,6 @@ jobs:
         - os: ubuntu-latest
           environment: mindeps-optional
           # Experimental setups
-        - os: ubuntu-latest
-          environment: '3.12'
-          extra: pandas-nightly
         - os: ubuntu-latest
           environment: '3.12'
           array-expr: 'true'
@@ -77,10 +74,6 @@ jobs:
         activate-environment: test-environment
         auto-activate-base: false
         run-post: ${{ matrix.os != 'windows-latest' }}
-
-    - name: Test latest supported pandas release
-      if: ${{ matrix.extra == 'pandas-nightly' }}
-      run: python -m pip install 'pandas<3' -U
 
     - name: Disable auto pyarrow strings for 3.10 builds
       if: ${{ matrix.environment == '3.10' }}
