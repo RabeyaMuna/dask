@@ -63,6 +63,16 @@ jobs:
         distribution: zulu
         java-version: '11'
 
+    # The CI environments install unpinned/latest dependencies (distributed from git main, newest numpy/pandas);
+    # pin them to what was current at the code's date: distributed@2025.9.1, numpy<2.4, pandas<3
+    - name: Pin dependencies to the code's date
+      run: |
+        sed -i.bak -E \
+          -e 's#(git\+https://github\.com/dask/distributed)$#\1@2025.9.1#' \
+          -e 's/^([[:space:]]*- numpy>=2(\.2)?)([[:space:]]|$)/\1,<2.4\3/' \
+          -e 's/^([[:space:]]*- pandas)[[:space:]]*$/\1<3/' \
+          continuous_integration/environment-*.yaml
+
     - name: Setup Conda Environment
       uses: conda-incubator/setup-miniconda@v3.2.0
       with:
@@ -108,6 +118,10 @@ jobs:
       id: run_tests
       env:
         ARRAYEXPR: ${{ matrix.array-expr }}
+        # these two cases read additional.yml/upstream.yml, which this branch removed on purpose
+        XTRATESTARGS: >-
+          --deselect dask/tests/test_docs.py::test_development_guidelines_matches_ci[.github/workflows/additional.yml]
+          --deselect dask/tests/test_docs.py::test_development_guidelines_matches_ci[.github/workflows/upstream.yml]
       run: source continuous_integration/scripts/run_tests.sh
 
     - name: Coverage
