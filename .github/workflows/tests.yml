@@ -63,6 +63,14 @@ jobs:
         distribution: zulu
         java-version: '11'
 
+    # The CI environments install unpinned/latest dependencies (distributed from git main);
+    # pin them to what was current at the code's date: distributed@2025.9.1
+    - name: Pin dependencies to the code's date
+      run: |
+        sed -i.bak -E \
+          -e 's#(git\+https://github\.com/dask/distributed)$#\1@2025.9.1#' \
+          continuous_integration/environment-*.yaml
+
     - name: Setup Conda Environment
       uses: conda-incubator/setup-miniconda@v3.2.0
       with:
@@ -128,3 +136,4 @@ jobs:
         path: |
           pytest.xml
           env.yaml
+          
