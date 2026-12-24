@@ -12,7 +12,9 @@ defaults:
 
 jobs:
   test:
-    runs-on: ${{ matrix.os }}
+    # ubuntu-latest at the code's date (it is now 26.04, whose image lacks the legacy time zone files that
+    # pyarrow's ORC reader needs: the ORC tests abort without them)
+    runs-on: ${{ fromJSON('{"ubuntu-latest":"ubuntu-24.04","macos-15-intel":"macos-15-intel"}')[matrix.os] }}
     timeout-minutes: 90
     strategy:
       fail-fast: false
@@ -62,6 +64,39 @@ jobs:
       with:
         distribution: zulu
         java-version: '11'
+
+    - name: Pin the conda environment to the code's date
+      # The environment files list unpinned packages, so each run installs the newest conda-forge builds
+      # (pandas, pyarrow, zarr, ...), which no longer match this code. Solve the environment file as
+      # conda-forge was at the code's date (2025-07-28T15:54:11Z) and pin every package to that exact build.
+      run: |
+        f=continuous_integration/environment-${{ matrix.environment }}.yaml
+        python3 -m venv "$RUNNER_TEMP/pin-env"
+        "$RUNNER_TEMP/pin-env/bin/pip" install --quiet py-rattler==0.30.2 pyyaml==6.0.2
+        cat > "$RUNNER_TEMP/pin_env.py" <<'PY'
+        """Rewrite a conda environment file so every conda package is pinned to the exact build that the
+        solver picks from conda-forge as it was at a given date (packages uploaded later are excluded)."""
+        import asyncio, datetime, sys
+        import yaml
+        from rattler import Platform, VirtualPackage, solve
+
+        path, cutoff = sys.argv[1], datetime.datetime.fromisoformat(sys.argv[2].replace("Z", "+00:00"))
+        env = yaml.safe_load(open(path))
+        specs = [d for d in env["dependencies"] if isinstance(d, str)]
+        other = [d for d in env["dependencies"] if not isinstance(d, str)]
+        records = asyncio.run(solve(
+            sources=env.get("channels", ["conda-forge"]) and [c for c in env["channels"] if c != "nodefaults"],
+            specs=specs,
+            platforms=[Platform.current(), Platform("noarch")],
+            virtual_packages=[v.into_generic() for v in VirtualPackage.detect()],
+            exclude_newer=cutoff,
+        ))
+        env["dependencies"] = sorted(f"{r.name.normalized}={r.version}={r.build}" for r in records) + other
+        yaml.safe_dump(env, open(path, "w"), sort_keys=False)
+        print(f"pinned {len(records)} packages in {path} to conda-forge as of {cutoff.isoformat()}")
+        PY
+        "$RUNNER_TEMP/pin-env/bin/python" "$RUNNER_TEMP/pin_env.py" "$f" 2025-07-28T15:54:11Z
+        cat "$f"
 
     - name: Setup Conda Environment
       uses: conda-incubator/setup-miniconda@v3.2.0
