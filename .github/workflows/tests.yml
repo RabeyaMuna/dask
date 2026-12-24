@@ -12,7 +12,9 @@ defaults:
 
 jobs:
   test:
-    runs-on: ${{ matrix.os }}
+    # ubuntu-latest at the code's date (it is now 26.04, whose image lacks the legacy time zone files that
+    # pyarrow's ORC reader needs: the ORC tests abort without them)
+    runs-on: ${{ fromJSON('{"ubuntu-latest":"ubuntu-24.04","macos-15-intel":"macos-15-intel"}')[matrix.os] }}
     timeout-minutes: 90
     strategy:
       fail-fast: false
